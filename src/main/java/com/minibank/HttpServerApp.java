@@ -1,7 +1,10 @@
 package com.minibank;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonSerializer;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -11,11 +14,19 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public class HttpServerApp {
     private static final BankService bank = new BankService();
-    private static final Gson gson = new Gson();
+    private static final Gson gson = new GsonBuilder()
+            .registerTypeAdapter(java.time.LocalDateTime.class,
+                    (JsonSerializer<LocalDateTime>) (src, typeOfSrc, context) ->
+                            new com.google.gson.JsonPrimitive(src.toString()))
+            .registerTypeAdapter(java.time.LocalDateTime.class,
+                    (JsonDeserializer<LocalDateTime>) (json, typeOfT, context) ->
+                            java.time.LocalDateTime.parse(json.getAsString()))
+            .create();
 
     public static void main(String[] args) throws IOException {
         try {
@@ -153,7 +164,22 @@ public class HttpServerApp {
 
                 List<Transaction> transactions = bank.getTransactionsByAccountId(id);
 
-                sendResponse(exchange, 200, gson.toJson(transactions));
+                StringBuilder jsonBuilder = new StringBuilder("[");
+                for (int i = 0; i < transactions.size(); i++) {
+                    Transaction t = transactions.get(i);
+                    jsonBuilder.append("{")
+                            .append("\"id\":").append(t.getId()).append(",")
+                            .append("\"amount\":").append(t.getAmount()).append(",")
+                            .append("\"type\":\"").append(t.getType()).append("\",")
+                            .append("\"transactionDate\":\"").append(t.getTransactionDate()).append("\"")
+                            .append("}");
+                    if (i < transactions.size() - 1) {
+                        jsonBuilder.append(",");
+                    }
+                }
+                jsonBuilder.append("]");
+
+                sendResponse(exchange, 200, jsonBuilder.toString());
                 return;
             }
             sendResponse(exchange, 404, "Not Found");

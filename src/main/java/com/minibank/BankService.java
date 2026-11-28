@@ -1,189 +1,133 @@
 package com.minibank;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Persistence;
+
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+
 
 public class BankService {
 
     private static final String URL = "jdbc:postgresql://localhost:5432/minibank";
     private static final String USER = "postgres";
     private static final String PASSWORD = "1234";
+    private static final EntityManagerFactory emf = Persistence.createEntityManagerFactory("minibank");
 
     public Client registerClient(String name, String email) {
-        String sql = "INSERT INTO clients (name, email) VALUES (?, ?) RETURNING id";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, name);
-            ps.setString(2, email);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return new Client(rs.getLong("id"), name, email);
-                }
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error registering client", e);
-        }
-        throw new RuntimeException("Failed to register client");
+        EntityManager em = emf.createEntityManager();
+        em.getTransaction().begin();
+        Client client = new Client(name, email);
+        em.persist(client);
+        em.getTransaction().commit();
+        em.close();
+        return client;
     }
 
     public Account openAccount(Long clientId, String accountNumber) {
-        String sql = "INSERT INTO accounts (client_id, account_number, balance) VALUES (?, ?, 0) RETURNING id";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, clientId);
-            ps.setString(2, accountNumber);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return new Account(rs.getLong("id"), clientId, accountNumber, BigDecimal.ZERO);
-                }
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error opening account", e);
+        EntityManager em = emf.createEntityManager();
+        em.getTransaction().begin();
+        Client client = em.find(Client.class, clientId);
+        if (client == null) {
+            throw new IllegalArgumentException("Client not found: " + clientId);
         }
-        throw new RuntimeException("Failed to open account");
+
+        Account account = new Account(accountNumber, BigDecimal.ZERO);
+        account.setClient(client);
+        client.getAccounts().add(account);
+
+        em.persist(account);
+        em.getTransaction().commit();
+        em.close();
+        return account;
     }
 
     public Account getAccount(Long accountId) {
-        String sql = "SELECT id, client_id, account_number, balance FROM accounts WHERE id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, accountId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return new Account(
-                            rs.getLong("id"),
-                            rs.getLong("client_id"),
-                            rs.getString("account_number"),
-                            rs.getBigDecimal("balance")
-                    );
-                }
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error getting account", e);
+        EntityManager em = emf.createEntityManager();
+        Account account = em.find(Account.class, accountId);
+        em.close();
+        if (account == null) {
+            throw new IllegalArgumentException("Account not found: " + accountId);
         }
-        throw new IllegalArgumentException("Account not found: " + accountId);
+        return account;
     }
 
     public Client getClient(Long clientId) {
-        String sql = "SELECT id, name, email FROM clients WHERE id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, clientId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return new Client(
-                            rs.getLong("id"),
-                            rs.getString("name"),
-                            rs.getString("email")
-                    );
-                }
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error getting client", e);
+        try (EntityManager em = emf.createEntityManager()) {
+            return em.createQuery(
+                            "SELECT c FROM Client c LEFT JOIN FETCH c.accounts WHERE c.id = :id", Client.class)
+                    .setParameter("id", clientId)
+                    .getSingleResult();
+        } catch (jakarta.persistence.NoResultException e) {
+            throw new IllegalArgumentException("Client not found: " + clientId);
         }
-        throw new IllegalArgumentException("Client not found: " + clientId);
     }
 
+    //БАГ СОХРАНЕН!
     public void transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
+        EntityManager em = emf.createEntityManager();
+        try {
+            em.getTransaction().begin();
 
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
-
-            Account from = getAccount(fromAccountId);
+            Account from = em.find(Account.class, fromAccountId);
             if (from.getBalance().compareTo(amount) < 0) {
                 throw new IllegalStateException("Insufficient funds on account " + fromAccountId);
             }
+            from.setBalance(from.getBalance().subtract(amount));
 
-            String withdrawSql = "UPDATE accounts SET balance = balance - ? WHERE id = ?";
-            try (PreparedStatement ps = conn.prepareStatement(withdrawSql)) {
-                ps.setBigDecimal(1, amount);
-                ps.setLong(2, fromAccountId);
-                ps.executeUpdate();
+            em.getTransaction().commit();
+            em.close();
+
+            em = emf.createEntityManager();
+            em.getTransaction().begin();
+
+            Account to = em.find(Account.class, toAccountId);
+            to.setBalance(to.getBalance().add(amount));
+
+            em.getTransaction().commit();
+
+        } catch (Exception e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
             }
-            recordTransaction(conn, fromAccountId, amount.negate(), "TRANSFER_OUT");
-
-            conn.commit();
-            System.out.println("Деньги списаны и зафиксированы (баг сохранен).");
-
-            Account to = getAccount(toAccountId);
-
-            String depositSql = "UPDATE accounts SET balance = balance + ? WHERE id = ?";
-            try (PreparedStatement ps = conn.prepareStatement(depositSql)) {
-                ps.setBigDecimal(1, amount);
-                ps.setLong(2, toAccountId);
-                ps.executeUpdate();
+            throw e;
+        } finally {
+            if (em.isOpen()) {
+                em.close();
             }
-            recordTransaction(conn, toAccountId, amount, "TRANSFER_IN");
+        }
+    }
 
-            conn.commit();
-
-        } catch (SQLException e) {
-            throw new RuntimeException("Error during transfer", e);
+    public java.util.List<Transaction> getTransactionsByAccountId(Long accountId) {
+        getAccount(accountId);
+        try (EntityManager em = emf.createEntityManager()) {
+            return em.createQuery(
+                            "SELECT t FROM Transaction t WHERE t.account.id = :accountId ORDER BY t.transactionDate DESC",
+                            Transaction.class)
+                    .setParameter("accountId", accountId)
+                    .getResultList();
         }
     }
 
     public void deposit(Long accountId, BigDecimal amount) {
-        String sql = "UPDATE accounts SET balance = balance + ? WHERE id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setBigDecimal(1, amount);
-            ps.setLong(2, accountId);
-            int updated = ps.executeUpdate();
-            if (updated == 0) {
+        EntityManager em = emf.createEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            Account account = em.find(Account.class, accountId);
+            if (account == null) {
                 throw new IllegalArgumentException("Account not found: " + accountId);
             }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error depositing money", e);
-        }
-    }
+            account.setBalance(account.getBalance().add(amount));
 
-    public List<Transaction> getTransactionsByAccountId(Long accountId) {
-        getAccount(accountId);
-        List<Transaction> result = new ArrayList<>();
-        String sql =
-                "SELECT id, account_id, amount, type, transaction_date FROM transactions WHERE account_id = ? " +
-                        "ORDER BY transaction_date DESC";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, accountId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    result.add(new Transaction(
-                            rs.getLong("id"),
-                            rs.getLong("account_id"),
-                            rs.getBigDecimal("amount"),
-                            rs.getString("type"),
-                            rs.getTimestamp("transaction_date").toLocalDateTime()
-                    ));
-                }
+            em.getTransaction().commit();
+        } catch (Exception e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
             }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error getting transactions", e);
-        }
-        return result;
-    }
-
-    private Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(URL, USER, PASSWORD);
-    }
-
-    private void recordTransaction(Connection conn, Long accountId, BigDecimal amount, String type) throws SQLException {
-        String sql = "INSERT INTO transactions (account_id, amount, type, transaction_date) VALUES (?, ?, ?, ?)";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, accountId);
-            ps.setBigDecimal(2, amount);
-            ps.setString(3, type);
-            ps.setTimestamp(4, Timestamp.valueOf(LocalDateTime.now()));
-            ps.executeUpdate();
+            throw e;
+        } finally {
+            em.close();
         }
     }
 }
