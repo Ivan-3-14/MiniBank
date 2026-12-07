@@ -1,5 +1,6 @@
 package com.minibank.service;
 
+import com.minibank.config.MinibankProperties;
 import com.minibank.domain.Account;
 import com.minibank.domain.Transaction;
 import com.minibank.repository.AccountRepository;
@@ -14,14 +15,23 @@ import java.time.LocalDateTime;
 public class TransferService {
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
+    private final MinibankProperties properties;
 
-    public TransferService(AccountRepository accountRepository, TransactionRepository transactionRepository) {
+    public TransferService(AccountRepository accountRepository,
+                           TransactionRepository transactionRepository,
+                           MinibankProperties properties
+                           ) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
+        this.properties = properties;
     }
 
-    @Transactional // ИСПРАВЛЕНИЕ БАГА
+    @Transactional
     public void transfer(Long fromId, Long toId, BigDecimal amount) {
+        if (amount.compareTo(properties.getLargeTransferThreshold()) > 0) {
+            System.out.println("ВНИМАНИЕ: Совершается крупный перевод на сумму " + amount);
+        }
+
         Account from = accountRepository.findById(fromId)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found: " + fromId));
 
