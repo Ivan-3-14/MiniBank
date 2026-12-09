@@ -68,7 +68,7 @@ class TransferServiceTest {
     @Test
     void transferPrintWarningWhenAmountIsLarge() {
         Long fromId = 1L, toId = 2L;
-        BigDecimal largeAmount = new BigDecimal("15000.00"); // Больше порога 10000
+        BigDecimal largeAmount = new BigDecimal("15000.00");
         Client client = new Client("Test", "test@test.com");
         Account fromAccount = new Account("ACC-1", new BigDecimal("20000.00"), client);
         Account toAccount = new Account("ACC-2", BigDecimal.ZERO, client);
@@ -87,7 +87,7 @@ class TransferServiceTest {
     void transferThrowExceptionWhenSenderAccountNotFound() {
         Long invalidFromId = 99L;
         when(accountRepository.findById(invalidFromId)).thenReturn(Optional.empty());
-        when(properties.getLargeTransferThreshold()).thenReturn(new BigDecimal("10000.00"));
+        lenient().when(properties.getLargeTransferThreshold()).thenReturn(new BigDecimal("10000.00"));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
                 transferService.transfer(invalidFromId, 2L, new BigDecimal("100.00"))

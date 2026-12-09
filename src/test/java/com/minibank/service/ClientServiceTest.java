@@ -60,4 +60,21 @@ class ClientServiceTest {
         assertTrue(exception.getMessage().contains("already exists"));
         verify(clientRepository, never()).save(any(Client.class));
     }
+
+    @Test
+    void registerClientOnlyInteractWithClientRepository() {
+        String name = "Ivan";
+        String email = "ivan@test.com";
+        Client savedClient = new Client(name, email);
+        when(clientRepository.findByEmail(email)).thenReturn(Optional.empty());
+        when(clientRepository.save(any(Client.class))).thenReturn(savedClient);
+        when(clientMapper.toResponse(any(Client.class))).thenReturn(new ClientResponse(1L, name, email));
+
+        clientService.registerClient(name, email);
+
+        verify(clientRepository).findByEmail(email);
+        verify(clientRepository).save(any(Client.class));
+        verify(clientMapper).toResponse(any(Client.class));
+        verifyNoMoreInteractions(clientRepository);
+    }
 }
