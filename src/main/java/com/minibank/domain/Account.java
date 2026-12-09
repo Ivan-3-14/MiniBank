@@ -45,6 +45,12 @@ public class Account {
         this.balance = balance;
     }
 
+    public Account(String accountNumber, BigDecimal balance, Client client) {
+        this.accountNumber = accountNumber;
+        this.balance = balance;
+        this.client = client;
+    }
+
     public Long getId() {
         return id;
     }
