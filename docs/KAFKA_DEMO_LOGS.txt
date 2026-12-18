@@ -1,0 +1,26 @@
+Логи обоих вариантов реализации
+
+
+========== ДЕМО 1: ДУБЛИКАТ eventId ==========
+--- ERROR-producer (acks=0, без callback) ---
+[Thread-1] INFO com.minibank.kafka.TransactionEventConsumer -- [CONSUMER] Уведомление отправлено для eventId=evt-001
+[ERROR-VERSION] Уведомление отправлено для eventId=evt-001, partition=0, offset=1
+--- FIXED-producer (acks=all, callback) ---
+[kafka-producer-network-thread | producer-2] INFO com.minibank.kafka.TransactionEventProducer -- Событие отправлено: eventId=evt-001, partition=0, offset=2
+[Thread-1] INFO com.minibank.kafka.TransactionEventConsumer -- Дубликат eventId=evt-001, пропускаем
+[ERROR-VERSION] Уведомление отправлено для eventId=evt-001, partition=0, offset=2
+--- Повторная отправка evt-001 ---
+[kafka-producer-network-thread | producer-2] INFO com.minibank.kafka.TransactionEventProducer -- Событие отправлено: eventId=evt-001, partition=0, offset=3
+[ERROR-VERSION] Уведомление отправлено для eventId=evt-001, partition=0, offset=3
+[Thread-1] INFO com.minibank.kafka.TransactionEventConsumer -- Дубликат eventId=evt-001, пропускаем
+
+========== ДЕМО 2: БИТОЕ СООБЩЕНИЕ ==========
+[kafka-producer-network-thread | producer-2] INFO com.minibank.kafka.TransactionEventProducer -- Raw-сообщение отправлено: key=evt-broken, partition=0, offset=4
+[DEMO] ERROR-consumer упал: JsonSyntaxException: java.lang.IllegalStateException: Expected BEGIN_OBJECT but was STRING at line 1 column 1 path $
+[Thread-1] ERROR com.minibank.kafka.TransactionEventConsumer -- Ошибка обработки сообщения, отправка в DLQ. partition=0, offset=4, error=java.lang.IllegalStateException: Expected BEGIN_OBJECT but was STRING at line 1 column 1 path $
+[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.NetworkClient -- [Producer clientId=producer-3] Error while fetching metadata with correlation id 5 : {transaction-events-dlq=UNKNOWN_TOPIC_OR_PARTITION}
+[kafka-producer-network-thread | producer-3] INFO com.minibank.kafka.TransactionEventConsumer -- Сообщение отправлено в DLQ: partition=0, offset=0
+
+========== ДЕМО 3: ВАЛИДНОЕ СООБЩЕНИЕ ==========
+[kafka-producer-network-thread | producer-2] INFO com.minibank.kafka.TransactionEventProducer -- Событие отправлено: eventId=evt-002, partition=0, offset=5
+[Thread-1] INFO com.minibank.kafka.TransactionEventConsumer -- [CONSUMER] Уведомление отправлено для eventId=evt-002
