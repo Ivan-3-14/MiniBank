@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AccountRaceConditionFixedTest {
 
     @Test
-    void synchronized_depositAndWithdraw_shouldAlwaysBeCorrect() throws Exception {
+    void synchronizedDepositAndWithdrawAlwaysBeCorrect() throws Exception {
         Account account = new Account("ACC-1", new BigDecimal("10000.00"));
 
         runConcurrent(account, true);
@@ -28,7 +28,7 @@ class AccountRaceConditionFixedTest {
     }
 
     @Test
-    void atomicReference_depositAndWithdraw_shouldAlwaysBeCorrect() throws Exception {
+    void atomicReferenceDepositAndWithdrawAlwaysBeCorrect() throws Exception {
         Account account = new Account("ACC-2", new BigDecimal("10000.00"));
         account.initAtomicBalance(new BigDecimal("10000.00"));
 
