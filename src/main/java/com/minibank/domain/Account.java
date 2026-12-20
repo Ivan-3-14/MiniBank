@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Entity
 @Table(name = "accounts")
@@ -36,6 +37,8 @@ public class Account {
 
     @OneToMany(mappedBy = "account", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Transaction> transactions = new ArrayList<>();
+
+    private final AtomicReference<BigDecimal> atomicBalance = new AtomicReference<>(BigDecimal.ZERO);
 
     public Account() {
     }
@@ -77,6 +80,38 @@ public class Account {
 
     public List<Transaction> getTransactions() {
         return transactions;
+    }
+
+    public void depositUnsafe(BigDecimal amount) {
+        this.balance = this.balance.add(amount);
+    }
+
+    public void withdrawUnsafe(BigDecimal amount) {
+        this.balance = this.balance.subtract(amount);
+    }
+
+    public synchronized void depositSafe(BigDecimal amount) {
+        this.balance = this.balance.add(amount);
+    }
+
+    public synchronized void withdrawSafe(BigDecimal amount) {
+        this.balance = this.balance.subtract(amount);
+    }
+
+    public void depositAtomic(BigDecimal amount) {
+        atomicBalance.updateAndGet(b -> b.add(amount));
+    }
+
+    public void withdrawAtomic(BigDecimal amount) {
+        atomicBalance.updateAndGet(b -> b.subtract(amount));
+    }
+
+    public BigDecimal getAtomicBalance() {
+        return atomicBalance.get();
+    }
+
+    public void initAtomicBalance(BigDecimal initial) {
+        atomicBalance.set(initial);
     }
 
     @Override

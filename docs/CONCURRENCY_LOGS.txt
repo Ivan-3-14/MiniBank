@@ -1,0 +1,12 @@
+=== ДО: race condition (без синхронизации) ===
+Expected: 10000.00
+Actual:   10100.00
+Diff:     -100.00
+Errors:   0
+
+=== ПОСЛЕ: synchronized ===
+Tests run: 2, Failures: 0, Errors: 0
+Synchronized: Expected 10000.00, Actual 10000.00
+
+=== ПОСЛЕ: AtomicReference ===
+AtomicReference: Expected 10000.00, Actual 10000.00
