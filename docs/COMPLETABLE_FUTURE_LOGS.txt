@@ -1,0 +1,7 @@
+=== SEQUENTIAL ===
+clientOk=true, fraudOk=true, limitsOk=true
+Elapsed: 1228 ms (ожидаем ~1200 ms)
+
+=== PARALLEL ===
+result=true
+Elapsed: 519 ms (ожидаем ~500 ms)
